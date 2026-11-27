@@ -1,0 +1,171 @@
+# ==============================================================================
+# Prep404 Production Docker Compose (Hardened for Cloud VM / Lab Host + Tunnel)
+# - External PostgreSQL (Supabase) via DATABASE_URL (no bundled Postgres/Adminer)
+# - Password-protected internal Redis (no host port exposure)
+# - Internal-only microservice ports (only Nginx gateway binds 127.0.0.1:4040)
+# Usage:
+#   cp .env.prod.example .env.prod
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up --build -d
+# ==============================================================================
+
+x-prod-env: &prod-env
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
+  DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-true}
+  DATABASE_SSL_CA: ${DATABASE_SSL_CA:-}
+  REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+  SUPABASE_URL: ${SUPABASE_URL:?SUPABASE_URL must be set}
+  SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?SUPABASE_ANON_KEY must be set}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS must be set}
+  TRUST_PROXY: ${TRUST_PROXY:-1}
+
+services:
+  gateway:
+    build:
+      context: ../prep404-gateway
+    container_name: prep404_gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_BIND_HOST:-127.0.0.1}:${GATEWAY_PORT:-4040}:4040"
+    environment:
+      ADMIN_URL: ${ADMIN_URL:-https://admin.prep404.com}
+    depends_on:
+      - auth-service
+      - exam-service
+      - battle-service
+      - ai-service
+      - analytics-notify-service
+      - cms-service
+      - billing-service
+
+  auth-service:
+    build:
+      context: ../prep404-auth-service
+    container_name: prep404_auth_service
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      PORT: 4041
+      SMS_PROVIDER: ${SMS_PROVIDER:-supabase}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  exam-service:
+    build:
+      context: ../prep404-exam-service
+    container_name: prep404_exam_service
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      PORT: 4042
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  battle-service:
+    build:
+      context: ../prep404-battle-service
+    container_name: prep404_battle_service
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      PORT: 4043
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  ai-service:
+    build:
+      context: ../prep404-ai-service
+    container_name: prep404_ai_service
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      PORT: 4044
+      AI_FLEET_NODES: ${AI_FLEET_NODES:-}
+      AI_PREFERRED_MODEL: ${AI_PREFERRED_MODEL:-gemma4:12b}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  analytics-notify-service:
+    build:
+      context: ../prep404-analytics-notify-service
+    container_name: prep404_analytics_notify_service
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      PORT: 4045
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      FIREBASE_SERVICE_ACCOUNT_PATH: ${FIREBASE_SERVICE_ACCOUNT_PATH:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  cms-service:
+    build:
+      context: ../prep404-cms-service
+    container_name: prep404_cms_service
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      PORT: 4046
+      EXAM_SCHEDULER_ENABLED: ${EXAM_SCHEDULER_ENABLED:-true}
+      EXAM_SCHEDULER_INTERVAL_MS: ${EXAM_SCHEDULER_INTERVAL_MS:-900000}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  billing-service:
+    build:
+      context: ../prep404-billing-service
+    container_name: prep404_billing_service
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      PORT: 4047
+      BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:?BILLING_WEBHOOK_SECRET must be set}
+      ALLOW_SANDBOX_BILLING: ${ALLOW_SANDBOX_BILLING:-false}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # Optional self-hosted Admin Studio (skip when deploying Admin to Vercel)
+  admin:
+    profiles: ["with-admin"]
+    build:
+      context: ../prep404-admin
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-https://api.prep404.com}
+        NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_ANON_KEY:-}
+    container_name: prep404_admin
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3001"
+    environment:
+      PORT: 3001
+    depends_on:
+      - gateway
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: prep404_redis
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --save 60 1 --requirepass \"$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  redis_prod_data:
+    driver: local

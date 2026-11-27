@@ -28,6 +28,7 @@ services:
       - ai-service
       - analytics-notify-service
       - cms-service
+      - billing-service
 
   # ============================================================================
   # Backend Microservices
@@ -130,6 +131,23 @@ services:
       redis:
         condition: service_healthy
 
+  billing-service:
+    build:
+      context: ../prep404-billing-service
+    container_name: prep404_billing_service
+    restart: unless-stopped
+    ports:
+      - "4047:4047"
+    environment:
+      <<: *service-env
+      PORT: 4047
+      BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   # ============================================================================
   # Frontend Apps
   # ============================================================================
@@ -160,7 +178,7 @@ services:
       POSTGRES_PASSWORD: postgrespassword
       POSTGRES_DB: prep404
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
@@ -176,7 +194,7 @@ services:
     restart: unless-stopped
     command: redis-server --appendonly yes --save 60 1
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -189,8 +207,9 @@ services:
     image: adminer:latest
     container_name: prep404_adminer
     restart: unless-stopped
+    profiles: ["dev"]
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       - postgres
 

@@ -16,8 +16,10 @@ $Repos = @(
   "prep404-ai-service",
   "prep404-analytics-notify-service",
   "prep404-cms-service",
+  "prep404-billing-service",
   "prep404-admin",
   "prep404-landing",
+  "prep404-pay",
   "prep404-infra"
 )
 

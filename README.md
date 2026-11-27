@@ -2,11 +2,21 @@
 
 Orchestrates all Prep404 microservices locally via Docker Compose, houses PostgreSQL migrations (`db/`), and provides a polyrepo GitHub push script.
 
-## Quick Start (All Microservices + Gateway on `:4040`)
+## Quick Start (Local Dev: All Microservices + Gateway on `:4040`)
 ```bash
 cp .env.example .env
 docker compose up --build -d
 ```
+
+## Production / Free Deployment (`docker-compose.prod.yml`)
+Hardened Compose for Supabase Postgres + password-protected internal Redis + Cloudflare Tunnel (`127.0.0.1:4040`):
+```bash
+cp .env.prod.example .env.prod
+# Fill DATABASE_URL, JWT_SECRET, REDIS_PASSWORD, BILLING_WEBHOOK_SECRET, SUPABASE_*, CORS_ALLOWED_ORIGINS
+docker compose --env-file .env.prod -f docker-compose.prod.yml up --build -d
+```
+- Uses external PostgreSQL (`DATABASE_URL`) and removes `postgres` / `adminer` and public backend ports (`4041`–`4047`).
+- Add `--profile with-admin` if self-hosting `prep404-admin` in Docker instead of Vercel.
 
 ## Service Topology
 | Service | Port | Repo |
