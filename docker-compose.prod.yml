@@ -39,6 +39,7 @@ services:
       - analytics-notify-service
       - cms-service
       - billing-service
+      - community-service
 
   auth-service:
     build:
@@ -87,6 +88,18 @@ services:
       PORT: 4044
       AI_FLEET_NODES: ${AI_FLEET_NODES:-}
       AI_PREFERRED_MODEL: ${AI_PREFERRED_MODEL:-gemma4:12b}
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  community-service:
+    build:
+      context: ../prep404-community-service
+    container_name: prep404_community_service
+    restart: unless-stopped
+    environment:
+      <<: *prod-env
+      PORT: 4048
     depends_on:
       redis:
         condition: service_healthy
