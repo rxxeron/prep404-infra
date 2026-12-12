@@ -29,6 +29,7 @@ services:
       - analytics-notify-service
       - cms-service
       - billing-service
+      - community-service
 
   # ============================================================================
   # Backend Microservices
@@ -93,6 +94,22 @@ services:
       PORT: 4044
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  community-service:
+    build:
+      context: ../prep404-community-service
+    container_name: prep404_community_service
+    restart: unless-stopped
+    ports:
+      - "4048:4048"
+    environment:
+      <<: *service-env
+      PORT: 4048
     depends_on:
       postgres:
         condition: service_healthy
